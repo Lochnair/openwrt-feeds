@@ -148,10 +148,17 @@ def collect_packages(sdk, output, report):
                 target_packages[package['name']] = (recipe, package)
                 continue
             name, ver = package['name'], package['version']
-            filename = (f'{name}-{ver}.apk' if report['format'] == 'apk'
-                        else f'{name}_{ver}_{arch}.ipk')
-            package['filename'] = filename
-            expected[filename] = (recipe, package)
+            if report['format'] == 'apk':
+                # APK filenames carry no architecture; the index check
+                # requires the SDK's arch or noarch.
+                package['filename'] = f'{name}-{ver}.apk'
+                expected[package['filename']] = (recipe, package)
+            else:
+                # .packageinfo does not record PKGARCH, and PKGARCH:=all
+                # recipes (LuCI apps) build *_all.ipk. Accept either name;
+                # the loop below records which one was built and rejects both.
+                for filename in (f'{name}_{ver}_{arch}.ipk', f'{name}_{ver}_all.ipk'):
+                    expected[filename] = (recipe, package)
     report['files'] = {}
     for path in sorted(source.glob('*')):
         if path.suffix not in ('.apk', '.ipk'):
@@ -166,6 +173,11 @@ def collect_packages(sdk, output, report):
         if entry is None:
             raise ValueError(f'Unexpected local feed output: {path.name}')
         recipe, package = entry
+        if recipe['kind'] == 'userspace' and report['format'] != 'apk':
+            if package.get('filename') not in (None, path.name):
+                raise ValueError(f'Several outputs for {package["name"]}: '
+                                 f'{package["filename"]} and {path.name}')
+            package['filename'] = path.name
         if path.is_symlink() or not path.is_file() or targets.resolve() in path.resolve().parents:
             if recipe['kind'] == 'target-specific':
                 report['target_specific_errors'].append(f'Not a regular target artifact: {path.name}')
@@ -178,10 +190,14 @@ def collect_packages(sdk, output, report):
             if package['status'] != 'built':
                 raise ValueError(f'Output present for unsuccessful/skipped package: {path.name}')
             report['files'][path.name] = digest(path)
-    for filename, (recipe, package) in expected.items():
-        if package['status'] == 'built' and not (source / filename).is_file():
-            package.update(status='failed', reason='missing-output-after-success')
-            recipe['status'] = 'failed'
+    for recipe in report['recipes']:
+        if recipe['kind'] != 'userspace':
+            continue
+        for package in recipe['packages']:
+            filename = package.get('filename')
+            if package['status'] == 'built' and not (filename and (source / filename).is_file()):
+                package.update(status='failed', reason='missing-output-after-success')
+                recipe['status'] = 'failed'
     eligible = [r for r in report['recipes'] if r['kind'] == 'userspace']
     failed = any(r['status'] not in ('built', 'skipped') for r in eligible)
     report['eligibility'] = ('failed' if failed else 'ready' if report['files'] else 'empty')
