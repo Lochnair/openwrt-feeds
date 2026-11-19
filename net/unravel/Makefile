@@ -5,28 +5,25 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=unravel
-PKG_VERSION:=0.5.0_rc1
+PKG_VERSION:=0.6.0_rc1
 PKG_RELEASE:=1
 
 PKG_SOURCE_PROTO:=git
 PKG_SOURCE_URL:=https://github.com/Lochnair/unravel
-PKG_SOURCE_VERSION:=5a13d298d87edae7243b69dc7d6ea8fc5b9cfba2
+PKG_SOURCE_VERSION:=2c5d202470abbc36db13935678450757a7919984
 
 PKG_MAINTAINER:=Nils Andreas Svee <me@lochnair.net>
 PKG_LICENSE:=MPL
 
 PKG_BUILD_DEPENDS:=rust/host
-RUST_PKG_FEATURES:=irtt,uci
+RUST_PKG_FEATURES:=irtt,uci,lua,ubus
 
 include $(INCLUDE_DIR)/package.mk
 include $(TOPDIR)/feeds/packages/lang/rust/rust-package.mk
 
 CARGO_PKG_ARGS += --no-default-features
 
-CARGO_PKG_VARS += UCI_DIR=$(STAGING_DIR)/usr \
-    BINDGEN_TARGET=$(subst riscv64gc,riscv64,$(RUSTC_TARGET_ARCH)) \
-    LIBCLANG_PATH=$(STAGING_DIR_HOST)/llvm-bpf/lib \
-    BINDGEN_EXTRA_CLANG_ARGS="-I$(STAGING_DIR)/usr/include --sysroot=$(TOOLCHAIN_DIR)"
+CARGO_PKG_VARS += LUA_LIB=$(STAGING_DIR)/usr/lib LUA_LIB_NAME=lua
 
 define Build/Compile
 	$(call Build/Compile/Cargo,,)
@@ -36,7 +33,7 @@ define Package/unravel
   SECTION:=utils
   CATEGORY:=Utilities
   TITLE:=unRAVEL
-  DEPENDS:=$(RUST_ARCH_DEPENDS) +libuci
+  DEPENDS:=$(RUST_ARCH_DEPENDS) +liblua
   URL:=https://github.com/Lochnair/unravel
 endef
 
@@ -45,20 +42,24 @@ define Package/unravel/description
 endef
 
 define Package/unravel/install
-	$(INSTALL_DIR) $(1)/etc/config $(1)/etc/unravel $(1)/etc/init.d $(1)/usr/sbin $(1)/usr/lib/unravel
+	$(INSTALL_DIR) $(1)/etc/config $(1)/etc/unravel $(1)/etc/init.d $(1)/usr/sbin \
+		$(1)/usr/share/unravel/laws $(1)/usr/share/rpcd/acl.d
 	$(INSTALL_BIN) $(PKG_INSTALL_DIR)/bin/unravel $(1)/usr/sbin/unravel
 	$(INSTALL_CONF) \
 		$(PKG_BUILD_DIR)/reflectors.csv \
 		$(1)/etc/unravel/reflectors.csv
 	$(INSTALL_BIN) \
-		./files/configure.sh \
-		$(1)/usr/lib/unravel/
-	$(INSTALL_BIN) \
-		./files/unravel.service \
+		$(PKG_BUILD_DIR)/dist/openwrt/unravel.init \
 		$(1)/etc/init.d/unravel
 	$(INSTALL_CONF) \
-		./files/unravel.config \
+		$(PKG_BUILD_DIR)/dist/openwrt/unravel.config \
 		$(1)/etc/config/unravel
+	$(INSTALL_DATA) \
+		$(PKG_BUILD_DIR)/dist/laws/cake.lua \
+		$(1)/usr/share/unravel/laws/cake.lua
+	$(INSTALL_DATA) \
+		$(PKG_BUILD_DIR)/dist/openwrt/unravel.rpcd.json \
+		$(1)/usr/share/rpcd/acl.d/unravel.json
 endef
 
 $(eval $(call RustBinPackage,unravel))
