@@ -40,6 +40,20 @@ def recipe_kind(makefile):
     return ('target-specific' if kernel else 'userspace'), rust
 
 
+def local_dependencies(depends, names):
+    """The names from `names` in a .packageinfo Depends field.
+
+    Entries look like `+pkg`, `@SYMBOL`, `+CONDITION:pkg` or `@(a||b)`; only
+    names of this feed's own outputs matter, so anything else is ignored.
+    """
+    found = set()
+    for token in depends.split():
+        name = token.lstrip('+@').rsplit(':', 1)[-1]
+        if name in names:
+            found.add(name)
+    return found
+
+
 def package_metadata(text):
     """Read OpenWrt's evaluated .packageinfo, including multi-output recipes."""
     result = {}

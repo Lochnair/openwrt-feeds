@@ -18,8 +18,8 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-from packages import (apk_dump, component, digest, public_release, recipe_kind,
-                      validate_index)
+from packages import (apk_dump, component, digest, local_dependencies, public_release,
+                      recipe_kind, validate_index)
 
 PUBLIC_URL = 'https://openwrt.lochnair.net'
 KEY_PATH = 'keys/lochnair-apk.pem'
@@ -69,6 +69,9 @@ def validate_artifacts(matrix, artifacts, feed, identity):
             raise ValueError('Incomplete or non-APK build report')
         actual_sources = {}
         expected = {}
+        outputs = [p for r in report['recipes'] for p in r['packages']]
+        names = {p['name'] for p in outputs}
+        skipped = {p['name'] for p in outputs if p['status'] == 'skipped'}
         for recipe in report['recipes']:
             source = recipe['source']
             if source in actual_sources:
@@ -82,10 +85,14 @@ def validate_artifacts(matrix, artifacts, feed, identity):
             for package in recipe['packages']:
                 if package['status'] == 'skipped':
                     reason = package.get('reason')
-                    if reason not in ('sdk-without-rust', 'kconfig-unavailable'):
+                    if reason not in ('sdk-without-rust', 'kconfig-unavailable',
+                                      'dependency-skipped'):
                         raise ValueError('Unrecognized package exclusion')
                     if reason == 'sdk-without-rust' and (row['rust'] or not recipe['rust']):
                         raise ValueError('Invalid Rust exclusion')
+                    if (reason == 'dependency-skipped'
+                            and not local_dependencies(package.get('depends', ''), names) & skipped):
+                        raise ValueError('Invalid dependency exclusion')
                     continue
                 if package['status'] != 'built' or recipe['status'] != 'built':
                     raise ValueError('Missing expected supported package')

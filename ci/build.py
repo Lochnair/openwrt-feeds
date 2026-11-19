@@ -6,8 +6,8 @@ import shutil
 import subprocess
 import sys
 
-from packages import (apk_dump, component, digest, package_metadata, public_release,
-                      recipe_kind, validate_index, write_json)
+from packages import (apk_dump, component, digest, local_dependencies, package_metadata,
+                      public_release, recipe_kind, validate_index, write_json)
 
 
 def discover_packages(sdk):
@@ -40,6 +40,26 @@ def initialize_feeds(sdk, feed):
             check=True,
         )
     subprocess.run(["make", "defconfig"], cwd=sdk, check=True)
+
+
+def skip_dependents(recipes):
+    """Skip outputs that need a skipped output of this feed.
+
+    Otherwise a repository could index a package whose dependency it does
+    not have, e.g. luci-app-unravel on an SDK without Rust, where unravel
+    is skipped.
+    """
+    packages = [package for recipe in recipes for package in recipe['packages']]
+    names = {package['name'] for package in packages}
+    changed = True
+    while changed:
+        changed = False
+        skipped = {p['name'] for p in packages if p['status'] == 'skipped'}
+        for package in packages:
+            if (package['status'] == 'pending'
+                    and local_dependencies(package['depends'], names) & skipped):
+                package.update(status='skipped', reason='dependency-skipped')
+                changed = True
 
 
 def build_plan(sdk, feed, packages, rust):
@@ -75,6 +95,7 @@ def build_plan(sdk, feed, packages, rust):
         if not recipe['packages']:
             raise ValueError(f'No binary outputs for {name}')
         recipes.append(recipe)
+    skip_dependents(recipes)
     # Explicitly request every variant before Kconfig evaluates architecture support.
     with (sdk / '.config').open('a') as config:
         for recipe in recipes:
@@ -90,6 +111,8 @@ def build_plan(sdk, feed, packages, rust):
             symbol = f'CONFIG_PACKAGE_{package["name"]}'
             if not ({f'{symbol}=m', f'{symbol}=y'} & selected):
                 package.update(status='skipped', reason='kconfig-unavailable')
+    skip_dependents(recipes)
+    for recipe in recipes:
         if all(p['status'] == 'skipped' for p in recipe['packages']):
             recipe.update(status='skipped', reason='all-outputs-intentionally-unsupported')
     return recipes
