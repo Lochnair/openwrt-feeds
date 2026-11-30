@@ -5,12 +5,12 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=unravel
-PKG_VERSION:=0.7.0_pre1
+PKG_VERSION:=0.7.0
 PKG_RELEASE:=1
 
 PKG_SOURCE_PROTO:=git
 PKG_SOURCE_URL:=https://github.com/Lochnair/unravel
-PKG_SOURCE_VERSION:=d401c610a98f8ade62c8a8993f61c66a48092052
+PKG_SOURCE_VERSION:=9c87c8e7fb975e6fce505ef2697a5d0dcf644636
 
 PKG_MAINTAINER:=Nils Andreas Svee <me@lochnair.net>
 PKG_LICENSE:=MPL
