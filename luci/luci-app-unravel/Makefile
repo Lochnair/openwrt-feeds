@@ -5,12 +5,12 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=luci-app-unravel
-PKG_VERSION:=0.2.0
+PKG_VERSION:=0.3.0
 PKG_RELEASE:=1
 
 PKG_SOURCE_PROTO:=git
 PKG_SOURCE_URL:=https://github.com/Lochnair/luci-app-unravel
-PKG_SOURCE_VERSION:=c2ab50ac8de531316971ffe10666eb32ac42b478
+PKG_SOURCE_VERSION:=1136fed8e744e8ac439d4fd1ac4b96a7625ffa56
 
 PKG_MAINTAINER:=Nils Andreas Svee <me@lochnair.net>
 PKG_LICENSE:=Apache-2.0
